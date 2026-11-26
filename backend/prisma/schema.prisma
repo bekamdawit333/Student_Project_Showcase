@@ -1,0 +1,226 @@
+// Student Project Showcase
+// Data model for the Software Requirements Specification, version 1.0.
+//
+// Rules that Prisma cannot express (CHECK constraints, the limit of five tags
+// for each project) are in student-project-showcase.constraints.sql.
+// Add that file as a custom migration straight after the first migration.
+//
+// The trending list is not stored. It is worked out from likes and comments
+// of the last 7 days each time (rule BR-06).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- enums
+
+enum UserRole {
+  STUDENT
+  MODERATOR
+}
+
+/// Allowed changes are set out in rule BR-02.
+enum ProjectStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+}
+
+enum ReviewDecisionType {
+  APPROVED
+  REJECTED
+  UNPUBLISHED
+}
+
+// ---------------------------------------------------------------- accounts
+
+/// FR-AC. Email is stored trimmed and in lower case, so a plain unique index
+/// treats emails that differ only in capital letters as the same.
+model User {
+  id               Int       @id @default(autoincrement())
+  fullName         String    @map("full_name")
+  email            String    @unique
+  passwordHash     String    @map("password_hash")
+  role             UserRole  @default(STUDENT)
+  department       String
+  yearOfStudy      Int       @map("year_of_study")
+  isActive         Boolean   @default(true) @map("is_active")
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  sessions        Session[]
+  projects        Project[]         @relation("ProjectAuthor")
+  reviews         ReviewDecision[]
+  likes           Like[]
+  comments        Comment[]         @relation("CommentAuthor")
+  removedComments Comment[]         @relation("CommentRemover")
+  featuredChoices FeaturedProject[]
+
+  @@map("users")
+}
+
+/// Sessions start on sign-in and end on sign-out (FR-AC-03 to FR-AC-05).
+/// Only a hash of the session token is stored.
+model Session {
+  id             Int       @id @default(autoincrement())
+  userId         Int       @map("user_id")
+  tokenHash      String    @unique @map("token_hash")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
+  expiresAt      DateTime  @map("expires_at")
+  renewableUntil DateTime  @map("renewable_until")
+  endedAt        DateTime? @map("ended_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ---------------------------------------------------------------- projects
+
+/// FR-PJ. Visibility follows rule BR-01.
+/// deletedAt hides the project from everyone except moderators and keeps the
+/// record (FR-PJ-04). submittedAt orders the moderator queue, oldest first (FR-RV-03).
+model Project {
+  id           Int           @id @default(autoincrement())
+  authorId     Int           @map("author_id")
+  title        String
+  summary      String
+  description  String
+  courseOrClub String?       @map("course_or_club")
+  links        String[]
+  status       ProjectStatus @default(DRAFT)
+  submittedAt  DateTime?     @map("submitted_at")
+  publishedAt  DateTime?     @map("published_at")
+  deletedAt    DateTime?     @map("deleted_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  author   User              @relation("ProjectAuthor", fields: [authorId], references: [id])
+  tags     ProjectTag[]
+  reviews  ReviewDecision[]
+  likes    Like[]
+  comments Comment[]
+  featured FeaturedProject[]
+
+  @@index([authorId, status])
+  @@index([status, publishedAt])
+  @@index([status, submittedAt])
+  @@map("projects")
+}
+
+/// Rule BR-05: lower case, 2 to 20 characters. The constraints file checks this.
+model Tag {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  projects ProjectTag[]
+
+  @@map("tags")
+}
+
+/// At most 5 tags for each project: see the constraints file.
+model ProjectTag {
+  projectId Int @map("project_id")
+  tagId     Int @map("tag_id")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id])
+
+  @@id([projectId, tagId])
+  @@index([tagId])
+  @@map("project_tags")
+}
+
+// ---------------------------------------------------------------- review
+
+/// FR-RV-07. One row for every review decision, kept as history.
+/// A rejection or unpublishing needs a reason of at least 10 characters (BR-08):
+/// see the constraints file.
+model ReviewDecision {
+  id          Int                @id @default(autoincrement())
+  projectId   Int                @map("project_id")
+  moderatorId Int                @map("moderator_id")
+  decision    ReviewDecisionType
+  reason      String?
+  createdAt   DateTime           @default(now()) @map("created_at")
+
+  project   Project @relation(fields: [projectId], references: [id])
+  moderator User    @relation(fields: [moderatorId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([moderatorId])
+  @@map("review_decisions")
+}
+
+// ---------------------------------------------------------------- likes and comments
+
+/// FR-LC. One like for each user and project (FR-LC-02) comes from the composite key.
+/// createdAt feeds the trending score.
+model Like {
+  projectId Int      @map("project_id")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@id([projectId, userId])
+  @@index([projectId, createdAt])
+  @@index([userId])
+  @@map("likes")
+}
+
+/// FR-LC-04 to FR-LC-06. A removed comment keeps its text and records the
+/// moderator and the reason.
+model Comment {
+  id            Int       @id @default(autoincrement())
+  projectId     Int       @map("project_id")
+  authorId      Int       @map("author_id")
+  body          String    @db.VarChar(500)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  removedAt     DateTime? @map("removed_at")
+  removedById   Int?      @map("removed_by_id")
+  removalReason String?   @map("removal_reason")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  author    User    @relation("CommentAuthor", fields: [authorId], references: [id])
+  removedBy User?   @relation("CommentRemover", fields: [removedById], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([authorId])
+  @@map("comments")
+}
+
+// ---------------------------------------------------------------- featured
+
+/// FR-TF, rule BR-07. weekStart is the Monday of the week and is unique, so only
+/// one project is featured for each week. Choosing another project in the same
+/// week replaces projectId. endedAt is set when the project is unpublished or
+/// deleted (FR-TF-06). Earlier weeks form the list of past featured projects.
+model FeaturedProject {
+  id         Int       @id @default(autoincrement())
+  weekStart  DateTime  @unique @map("week_start") @db.Date
+  projectId  Int       @map("project_id")
+  chosenById Int       @map("chosen_by_id")
+  endedAt    DateTime? @map("ended_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  project  Project @relation(fields: [projectId], references: [id])
+  chosenBy User    @relation(fields: [chosenById], references: [id])
+
+  @@index([projectId])
+  @@map("featured_projects")
+}
