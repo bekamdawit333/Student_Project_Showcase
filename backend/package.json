@@ -1,0 +1,16 @@
+{
+  "name": "student-project-showcase-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/server.js",
+    "start": "tsx --env-file=.env src/server.js",
+    "test": "node --test",
+    "db:migrate": "prisma migrate dev",
+    "db:generate": "prisma generate",
+    "db:seed": "tsx --env-file=.env prisma/seed.js",
+    "db:studio": "prisma studio",
+    "db:reset": "prisma migrate reset"
+  }
+}
