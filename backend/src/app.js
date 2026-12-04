@@ -1,5 +1,6 @@
 import express from "express";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
 
 export const app = express();
 
@@ -9,7 +10,7 @@ app.use(express.json({ limit: "100kb" }));
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 
 // Each member adds their routers here, for example:
-// app.use("/auth", authRoutes);
+app.use("/auth", authRoutes);
 
 // These two stay last.
 app.use(notFound);
