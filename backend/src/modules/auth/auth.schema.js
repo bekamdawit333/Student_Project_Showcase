@@ -39,3 +39,13 @@ export function parseRegistration(body = {}) {
   // Only these fields are returned, so a request cannot set its own role.
   return { fullName, email, password, department, yearOfStudy };
 }
+export function parseLogin(body = {}) {
+  const { email, password } = body;
+  if (typeof email !== "string" || email.trim() === "") {
+    throw invalid("email", "email is required");
+  }
+  if (typeof password !== "string" || password === "" || password.length > 128) {
+    throw invalid("password", "password is required");
+  }
+  return { email: email.trim().toLowerCase(), password };
+}
