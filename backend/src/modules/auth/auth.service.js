@@ -36,14 +36,42 @@ export async function registerUser(data) {
     throw error;
   }
 }
+
+// FR-AC-06: 5 failures in a row lock the account for 15 minutes.
+async function recordFailure(userId) {
+  const { failedLoginCount } = await prisma.user.update({
+    where: { id: userId },
+    data: { failedLoginCount: { increment: 1 } },
+    select: { failedLoginCount: true },
+  });
+  if (failedLoginCount >= 5) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginCount: 0, lockedUntil: new Date(Date.now() + 15 * MINUTE) },
+    });
+  }
+}
+
 export async function loginUser({ email, password }) {
   const user = await prisma.user.findUnique({ where: { email } });
+
+  if (user?.lockedUntil && user.lockedUntil > new Date()) {
+    throw new AppError(429, "ACCOUNT_LOCKED", "Too many failed attempts. Try again later");
+  }
+
   const matches = await verifyPassword(password, user?.passwordHash ?? dummyHash);
+  if (user && !matches) await recordFailure(user.id);
 
   // One message for every failure, so nobody learns which emails exist.
   if (!user || !matches || !user.isActive) {
     throw new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect");
   }
+
+  // A successful sign-in ends the run of failures.
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { failedLoginCount: 0, lockedUntil: null },
+  });
 
   const token = createToken();
   const now = Date.now();
@@ -58,6 +86,7 @@ export async function loginUser({ email, password }) {
 
   return { token, expiresAt: session.expiresAt };
 }
+
 export async function logoutSession(sessionId) {
   await prisma.session.update({
     where: { id: sessionId },
