@@ -14,6 +14,16 @@ function text(value, field, max) {
   return value.trim();
 }
 
+// FR-AC-02, used for registration and for password change.
+function checkNewPassword(value, field) {
+  if (typeof value !== "string" || value.length < 8 || value.length > 128) {
+    throw invalid(field, `${field} must be 8 to 128 characters`);
+  }
+  if (!/\p{L}/u.test(value) || !/\d/.test(value)) {
+    throw invalid(field, `${field} must include a letter and a number`);
+  }
+}
+
 export function parseRegistration(body = {}) {
   const fullName = text(body.fullName, "fullName", 100);
   const department = text(body.department, "department", 100);
@@ -25,12 +35,7 @@ export function parseRegistration(body = {}) {
 
   // The password is not trimmed: spaces are part of it.
   const { password, yearOfStudy } = body;
-  if (typeof password !== "string" || password.length < 8 || password.length > 128) {
-    throw invalid("password", "password must be 8 to 128 characters");
-  }
-  if (!/\p{L}/u.test(password) || !/\d/.test(password)) {
-    throw invalid("password", "password must include a letter and a number");
-  }
+  checkNewPassword(password, "password");
 
   if (!Number.isInteger(yearOfStudy) || yearOfStudy < 1 || yearOfStudy > 7) {
     throw invalid("yearOfStudy", "yearOfStudy must be a whole number from 1 to 7");
@@ -39,6 +44,7 @@ export function parseRegistration(body = {}) {
   // Only these fields are returned, so a request cannot set its own role.
   return { fullName, email, password, department, yearOfStudy };
 }
+
 export function parseLogin(body = {}) {
   const { email, password } = body;
   if (typeof email !== "string" || email.trim() === "") {
@@ -48,4 +54,13 @@ export function parseLogin(body = {}) {
     throw invalid("password", "password is required");
   }
   return { email: email.trim().toLowerCase(), password };
+}
+
+export function parsePasswordChange(body = {}) {
+  const { currentPassword, newPassword } = body;
+  if (typeof currentPassword !== "string" || currentPassword === "" || currentPassword.length > 128) {
+    throw invalid("currentPassword", "currentPassword is required");
+  }
+  checkNewPassword(newPassword, "newPassword");
+  return { currentPassword, newPassword };
 }

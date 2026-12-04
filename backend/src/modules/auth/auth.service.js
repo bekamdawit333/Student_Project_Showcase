@@ -93,3 +93,22 @@ export async function logoutSession(sessionId) {
     data: { endedAt: new Date() },
   });
 }
+export async function changePassword(userId, sessionId, { currentPassword, newPassword }) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+
+  if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+    throw new AppError(400, "WRONG_PASSWORD", "Current password is incorrect", "currentPassword");
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+
+  // Both changes are saved together or not at all (NFR-04).
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+    // Signs out every other session of this user.
+    prisma.session.updateMany({
+      where: { userId, id: { not: sessionId }, endedAt: null },
+      data: { endedAt: new Date() },
+    }),
+  ]);
+}
