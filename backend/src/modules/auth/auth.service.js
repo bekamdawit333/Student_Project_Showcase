@@ -58,3 +58,9 @@ export async function loginUser({ email, password }) {
 
   return { token, expiresAt: session.expiresAt };
 }
+export async function logoutSession(sessionId) {
+  await prisma.session.update({
+    where: { id: sessionId },
+    data: { endedAt: new Date() },
+  });
+}
