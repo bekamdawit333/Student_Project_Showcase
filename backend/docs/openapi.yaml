@@ -1,13 +1,16 @@
 openapi: 3.0.3
+
 info:
   title: Student Project Showcase API
   version: "1.0"
   description: >
     A reviewed gallery of student work. Every error has the form
-    {"error": {"code", "message", "field"}}, where field appears only when relevant.
-    Signed-in operations need the header "Authorization: Bearer <token>".
-    A session ends after 30 minutes without activity (SESSION_TTL_MINUTES) and,
-    at the latest, 7 days after sign-in. Any operation may answer 500 INTERNAL_ERROR.
+    {"error": {"code": "...", "message": "...", "field": "..."}},
+    where field appears only when relevant.
+    Signed-in operations need Authorization: Bearer <token>.
+    A session ends after 30 minutes without activity and at the latest
+    7 days after sign-in.
+
 servers:
   - url: http://localhost:3000
 
@@ -15,12 +18,16 @@ tags:
   - name: Accounts
   - name: Account management
   - name: Browsing
+  - name: Project management
+  - name: Reviews
 
 paths:
+
   /auth/register:
     post:
       tags: [Accounts]
       summary: Register a new student
+      security: []
       description: Creates an account with the Student role. A role sent in the request is ignored.
       requestBody:
         required: true
@@ -30,31 +37,44 @@ paths:
               type: object
               required: [fullName, email, password, department, yearOfStudy]
               properties:
-                fullName: { type: string, maxLength: 100 }
-                email: { type: string, format: email, maxLength: 254, description: "Unique, ignoring capital letters" }
-                password: { type: string, minLength: 8, maxLength: 128, description: "At least one letter and one number" }
-                department: { type: string, maxLength: 100 }
-                yearOfStudy: { type: integer, minimum: 1, maximum: 7 }
-            example: { fullName: Test Student, email: test@example.com, password: abcdefg1, department: IT, yearOfStudy: 3 }
+                fullName:
+                  type: string
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                department:
+                  type: string
+                  maxLength: 100
+                yearOfStudy:
+                  type: integer
+                  minimum: 1
+                  maximum: 7
+            example:
+              fullName: Test Student
+              email: test@example.com
+              password: abcdefg1
+              department: IT
+              yearOfStudy: 3
       responses:
         "201":
           description: Account created
-          content:
-            application/json:
-              example:
-                user: { id: 1, fullName: Test Student, email: test@example.com, role: STUDENT, department: IT, yearOfStudy: 3 }
-        "400": { $ref: "#/components/responses/BadRequest" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "409":
-          description: EMAIL_TAKEN
-          content:
-            application/json:
-              example: { error: { code: EMAIL_TAKEN, message: Email is already registered, field: email } }
+          description: Email already registered
 
   /auth/login:
     post:
       tags: [Accounts]
       summary: Sign in
-      description: Starts a session. Five failures in a row lock the account for 15 minutes.
+      security: []
+      description: Starts a session. Five consecutive failures lock the account for 15 minutes.
       requestBody:
         required: true
         content:
@@ -63,43 +83,48 @@ paths:
               type: object
               required: [email, password]
               properties:
-                email: { type: string }
-                password: { type: string }
-            example: { email: test@example.com, password: abcdefg1 }
+                email:
+                  type: string
+                password:
+                  type: string
+            example:
+              email: test@example.com
+              password: abcdefg1
       responses:
         "200":
           description: Signed in
           content:
             application/json:
-              example: { token: "<64 characters>", expiresAt: "2026-12-05T10:30:00.000Z" }
-        "400": { $ref: "#/components/responses/BadRequest" }
+              example:
+                token: "<session-token>"
+                expiresAt: "2026-12-05T10:30:00.000Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
-          description: INVALID_CREDENTIALS. Wrong email or password, or a deactivated account.
-          content:
-            application/json:
-              example: { error: { code: INVALID_CREDENTIALS, message: Email or password is incorrect } }
+          $ref: "#/components/responses/Unauthorized"
         "429":
-          description: ACCOUNT_LOCKED
-          content:
-            application/json:
-              example: { error: { code: ACCOUNT_LOCKED, message: Too many failed attempts. Try again later } }
+          description: Account temporarily locked
 
   /auth/logout:
     post:
       tags: [Accounts]
       summary: Sign out
-      description: Ends the session whose token is sent. Needs no body.
-      security: [{ bearer: [] }]
+      description: Ends the current session.
+      security:
+        - bearer: []
       responses:
-        "204": { description: Signed out. No body. }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+        "204":
+          description: Signed out
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /auth/password:
     patch:
       tags: [Accounts]
-      summary: Change your own password
-      description: Needs the current password. Ends your other sessions and keeps this one.
-      security: [{ bearer: [] }]
+      summary: Change your password
+      description: Changes the authenticated user's password and ends other sessions.
+      security:
+        - bearer: []
       requestBody:
         required: true
         content:
@@ -108,25 +133,29 @@ paths:
               type: object
               required: [currentPassword, newPassword]
               properties:
-                currentPassword: { type: string }
-                newPassword: { type: string, minLength: 8, maxLength: 128, description: "At least one letter and one number" }
-            example: { currentPassword: abcdefg1, newPassword: newpass12 }
+                currentPassword:
+                  type: string
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
       responses:
-        "204": { description: Password changed. No body. }
+        "204":
+          description: Password changed
         "400":
-          description: VALIDATION_ERROR, INVALID_JSON or WRONG_PASSWORD
-          content:
-            application/json:
-              example: { error: { code: WRONG_PASSWORD, message: Current password is incorrect, field: currentPassword } }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /users/{id}/role:
     patch:
       tags: [Account management]
       summary: Grant the Moderator role
       description: Moderators only.
-      security: [{ bearer: [] }]
-      parameters: [{ $ref: "#/components/parameters/Id" }]
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
       requestBody:
         required: true
         content:
@@ -135,22 +164,30 @@ paths:
               type: object
               required: [role]
               properties:
-                role: { type: string, enum: [MODERATOR] }
-            example: { role: MODERATOR }
+                role:
+                  type: string
+                  enum: [MODERATOR]
       responses:
-        "200": { $ref: "#/components/responses/Account" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
+        "200":
+          $ref: "#/components/responses/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /users/{id}/status:
     patch:
       tags: [Account management]
       summary: Deactivate or reactivate an account
-      description: Moderators only. Deactivating ends that user's sessions. You cannot deactivate yourself.
-      security: [{ bearer: [] }]
-      parameters: [{ $ref: "#/components/parameters/Id" }]
+      description: Moderators only. You cannot deactivate yourself.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
       requestBody:
         required: true
         content:
@@ -159,119 +196,507 @@ paths:
               type: object
               required: [isActive]
               properties:
-                isActive: { type: boolean }
-            example: { isActive: false }
+                isActive:
+                  type: boolean
       responses:
-        "200": { $ref: "#/components/responses/Account" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
+        "200":
+          $ref: "#/components/responses/Account"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
-          description: CANNOT_DEACTIVATE_SELF
-          content:
-            application/json:
-              example: { error: { code: CANNOT_DEACTIVATE_SELF, message: You cannot deactivate your own account } }
+          description: Cannot deactivate your own account
 
   /projects:
     get:
       tags: [Browsing]
       summary: List published projects
-      description: Open to visitors. Shows Published, undeleted projects only, whoever asks. Filters can be combined. If a token is sent it must be valid.
-      security: [{}, { bearer: [] }]
+      description: >
+        Public endpoint. Visitors see Published and undeleted projects only.
+        Filters can be combined.
+      security:
+        - {}
+        - bearer: []
       parameters:
-        - { name: search, in: query, description: "Part of a title, ignoring capital letters", schema: { type: string, maxLength: 100 } }
-        - { name: tag, in: query, schema: { type: string, maxLength: 100 } }
-        - { name: department, in: query, description: Author's department, schema: { type: string, maxLength: 100 } }
-        - { name: year, in: query, description: Author's year of study, schema: { type: integer, minimum: 1, maximum: 7 } }
-        - { name: sort, in: query, description: Trending is not available yet, schema: { type: string, enum: [newest, most-liked], default: newest } }
-        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 100000, default: 1 } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: department
+          in: query
+          schema:
+            type: string
+        - name: year
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [newest, most-liked]
+            default: newest
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
       responses:
         "200":
-          description: One page of projects and the total number that match
-          content:
-            application/json:
-              example:
-                projects:
-                  - id: 6
-                    title: Library system
-                    summary: Sample
-                    publishedAt: "2026-12-04T10:00:00.000Z"
-                    author: { id: 1, fullName: Test Student, department: CS, yearOfStudy: 4 }
-                    tags: [web]
-                    likeCount: 1
-                total: 1
-                page: 1
-                limit: 20
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+          description: Published projects and total count
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+    post:
+      tags: [Project management]
+      summary: Create a project draft
+      description: >
+        Creates a Draft project for the authenticated user.
+        A user may have at most 10 Draft or Pending Review projects.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, summary, description]
+              properties:
+                title:
+                  type: string
+                  maxLength: 120
+                summary:
+                  type: string
+                  maxLength: 300
+                description:
+                  type: string
+                  maxLength: 5000
+                courseOrClub:
+                  type: string
+                  maxLength: 100
+                  nullable: true
+                tags:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9-]{2,20}$"
+                links:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uri
+            example:
+              title: Student Showcase
+              summary: A student project platform.
+              description: A platform for showcasing student projects.
+              courseOrClub: Information Systems
+              tags: [web-development, student-project]
+              links: [https://github.com]
+      responses:
+        "201":
+          description: Project draft created
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: DRAFT_LIMIT_REACHED
+        "422":
+          $ref: "#/components/responses/BadRequest"
+
+  /projects/mine:
+    get:
+      tags: [Project management]
+      summary: List my projects
+      description: >
+        Returns the authenticated user's projects, including their statuses
+        and rejection reasons.
+      security:
+        - bearer: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [DRAFT, PENDING_REVIEW, PUBLISHED, REJECTED]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Project list with total, limit, offset and items
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/BadRequest"
 
   /projects/{id}:
     get:
       tags: [Browsing]
       summary: Show one project
-      description: Visitors see Published projects. Authors also see their own at any status. Moderators see all, including deleted ones. If a token is sent it must be valid.
-      security: [{}, { bearer: [] }]
-      parameters: [{ $ref: "#/components/parameters/Id" }]
+      description: >
+        Visitors see Published projects. Authors see their own projects.
+        Moderators can see all projects.
+      security:
+        - {}
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
       responses:
         "200":
-          description: The project. commentCount leaves out removed comments.
-          content:
-            application/json:
-              example:
-                project:
-                  id: 1
-                  title: Public app
-                  summary: Sample
-                  description: Sample project
-                  links: []
-                  status: PUBLISHED
-                  publishedAt: "2026-12-05T10:00:00.000Z"
-                  author: { id: 3, fullName: Second Student, department: IT, yearOfStudy: 3 }
-                  tags: []
-                  likeCount: 0
-                  commentCount: 0
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
+          description: Project details
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
-          description: NOT_FOUND. The project does not exist or you may not see it.
-          content:
-            application/json:
-              example: { error: { code: NOT_FOUND, message: Project not found } }
+          $ref: "#/components/responses/NotFound"
+
+    patch:
+      tags: [Project management]
+      summary: Update my project
+      description: >
+        Only the author can edit. Pending Review projects must first be
+        withdrawn. Changing title, summary or description of a Published
+        project sends it back to Pending Review. Tag-only changes do not.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 120
+                summary:
+                  type: string
+                  maxLength: 300
+                description:
+                  type: string
+                  maxLength: 5000
+                courseOrClub:
+                  type: string
+                  maxLength: 100
+                  nullable: true
+                tags:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                links:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uri
+            example:
+              tags: [web-development, data-analytics]
+      responses:
+        "200":
+          description: Project updated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: PROJECT_NOT_EDITABLE
+        "422":
+          $ref: "#/components/responses/BadRequest"
+
+    delete:
+      tags: [Project management]
+      summary: Delete my project
+      description: Soft-deletes the project. Only the author can delete it.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Project deleted. No response body.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /projects/{id}/submit:
+    post:
+      tags: [Project management]
+      summary: Submit a project for review
+      description: Changes Draft or Rejected to Pending Review. Only the author can submit.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Project submitted for review
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: INVALID_STATUS_CHANGE
+
+  /projects/{id}/withdraw:
+    post:
+      tags: [Project management]
+      summary: Withdraw a project
+      description: Changes Pending Review back to Draft. Only the author can withdraw.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Project withdrawn
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: INVALID_STATUS_CHANGE
+
+  /reviews/queue:
+    get:
+      tags: [Reviews]
+      summary: Get the review queue
+      description: >
+        Returns projects awaiting review. Moderators only.
+        A moderator cannot review their own project.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: List of pending projects
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /reviews/{id}/approve:
+    post:
+      tags: [Reviews]
+      summary: Approve a project
+      description: Changes Pending Review to Published and records the decision.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Project approved and published
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Invalid status or moderator attempting to review own project
+
+  /reviews/{id}/reject:
+    post:
+      tags: [Reviews]
+      summary: Reject a project
+      description: >
+        Changes Pending Review to Rejected. A rejection reason of at least
+        10 characters is required.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 1000
+            example:
+              reason: Please improve the project description and add implementation details.
+      responses:
+        "200":
+          description: Project rejected
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Invalid status or moderator attempting to review own project
+        "422":
+          $ref: "#/components/responses/BadRequest"
+
+  /reviews/{id}/unpublish:
+    post:
+      tags: [Reviews]
+      summary: Unpublish a project
+      description: >
+        Changes a Published project to Rejected and records an UNPUBLISHED
+        decision. A reason of at least 10 characters is required.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 10
+                  maxLength: 1000
+            example:
+              reason: The project requires further corrections before publication.
+      responses:
+        "200":
+          description: Project unpublished
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Invalid status or moderator attempting to unpublish own project
+        "422":
+          $ref: "#/components/responses/BadRequest"
+
+  /reviews/{id}/decisions:
+    get:
+      tags: [Reviews]
+      summary: Get project decision history
+      description: Returns approval, rejection and unpublishing decisions. Moderators only.
+      security:
+        - bearer: []
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Decision history, including moderator and timestamp
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
 components:
+
   securitySchemes:
-    bearer: { type: http, scheme: bearer }
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   parameters:
     Id:
       name: id
       in: path
       required: true
-      schema: { type: integer, minimum: 1 }
+      schema:
+        type: integer
+        minimum: 1
+
   responses:
     BadRequest:
-      description: VALIDATION_ERROR (names the field) or INVALID_JSON
+      description: Validation error or invalid JSON
       content:
         application/json:
-          example: { error: { code: VALIDATION_ERROR, message: id must be a positive whole number, field: id } }
+          example:
+            error:
+              code: VALIDATION_ERROR
+              message: Invalid project title.
+              field: title
+
     Unauthorized:
-      description: UNAUTHORIZED. Missing, invalid, expired or ended session.
+      description: Missing, invalid, expired or ended session
       content:
         application/json:
-          example: { error: { code: UNAUTHORIZED, message: Please sign in } }
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: Please sign in.
+
     Forbidden:
-      description: FORBIDDEN. Your role does not allow this.
+      description: User does not have permission
       content:
         application/json:
-          example: { error: { code: FORBIDDEN, message: You are not allowed to do this } }
+          example:
+            error:
+              code: FORBIDDEN
+              message: You are not allowed to do this.
+
     NotFound:
-      description: NOT_FOUND
+      description: Resource not found
       content:
         application/json:
-          example: { error: { code: NOT_FOUND, message: User not found } }
+          example:
+            error:
+              code: PROJECT_NOT_FOUND
+              message: Project not found.
+
     Account:
-      description: The updated account
+      description: Updated account
       content:
         application/json:
-          example: { user: { id: 3, fullName: Second Student, email: second@example.com, role: MODERATOR, isActive: true } }
+          example:
+            user:
+              id: 3
+              fullName: Second Student
+              email: second@example.com
+              role: MODERATOR
+              isActive: true

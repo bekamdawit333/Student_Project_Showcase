@@ -1,21 +1,24 @@
 import { prisma } from "../../lib/prisma.js";
 import { validateProject, parseProjectId } from "./projects.schema.js";
+import { AppError } from "../../lib/errors.js";
 
 const DRAFT_LIMIT = 10;
 
 function error(status, code, message) {
-  const err = new Error(message);
-  err.status = status;
-  err.code = code;
-  return err;
+  throw new AppError(status, code, message);
 }
+
+
 
 function present(project) {
   if (!project) return null;
 
+  const { reviews, ...projectData } = project;
+
   return {
-    ...project,
+    ...projectData,
     tags: project.tags?.map(item => item.tag.name) ?? [],
+    rejectionReason: reviews?.[0]?.reason ?? null,
   };
 }
 
@@ -39,6 +42,18 @@ const projectInclude = {
   tags: {
     include: {
       tag: true,
+    },
+  },
+  reviews: {
+    where: {
+      decision: "REJECTED",
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+    take: 1,
+    select: {
+      reason: true,
     },
   },
 };
@@ -194,8 +209,12 @@ export async function updateProject(userId, value, body) {
     }
 
     if (newStatus !== project.status) {
-      changes.submittedAt = new Date();
-    }
+  changes.submittedAt = new Date();
+
+  if (newStatus === "PENDING_REVIEW") {
+    changes.publishedAt = null;
+  }
+}
 
     await tx.project.update({
       where: { id },

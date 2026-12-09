@@ -1,9 +1,7 @@
+import { AppError } from "../../lib/errors.js";
+
 function fail(field, message) {
-  const error = new Error(message);
-  error.status = 422;
-  error.code = "VALIDATION_ERROR";
-  error.field = field;
-  throw error;
+  throw new AppError(422, "VALIDATION_ERROR", message, field);
 }
 
 export function validateReason(value) {

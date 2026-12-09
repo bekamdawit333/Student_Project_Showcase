@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate.js";
+import { requireRole } from "../../middleware/authorize.js";
 
 import {
   getReviewQueue,
@@ -11,7 +12,8 @@ import {
 
 const router = Router();
 
-router.use(authenticate);
+// All review routes require authentication and moderator privileges.
+router.use(authenticate, requireRole("MODERATOR"));
 
 // Moderator review queue
 router.get("/queue", getReviewQueue);
