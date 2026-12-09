@@ -1,3 +1,4 @@
+import { AppError } from "../../lib/errors.js";
 const LIMITS = {
   title: 120,
   summary: 300,
@@ -7,12 +8,9 @@ const LIMITS = {
   linkLength: 500,
 };
 
+
 function fail(field, message) {
-  const error = new Error(message);
-  error.status = 422;
-  error.code = "VALIDATION_ERROR";
-  error.field = field;
-  throw error;
+  throw new AppError(422, "VALIDATION_ERROR", message, field);
 }
 
 function cleanText(value, field, max, required = true) {

@@ -1,13 +1,10 @@
 import { prisma } from "../../lib/prisma.js";
 import { validateReason, parseProjectId } from "./reviews.schema.js";
+import { AppError } from "../../lib/errors.js";
 
 function fail(status, code, message) {
-  const error = new Error(message);
-  error.status = status;
-  error.code = code;
-  throw error;
+  throw new AppError(status, code, message);
 }
-
 function projectDetails() {
   return {
     author: {

@@ -1,6 +1,7 @@
 import express from "express";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 
+import { authRoutes } from "./modules/auth/auth.routes.js";
 import projectRoutes from "./modules/projects/projects.routes.js";
 import reviewRoutes from "./modules/reviews/reviews.routes.js";
 
@@ -11,7 +12,10 @@ app.use(express.json({ limit: "100kb" }));
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 
-// Member 2 routes
+// Authentication routes
+app.use("/auth", authRoutes);
+
+// Project and review routes
 app.use("/projects", projectRoutes);
 app.use("/reviews", reviewRoutes);
 
