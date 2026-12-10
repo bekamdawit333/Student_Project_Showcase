@@ -1,13 +1,12 @@
-// Student Project Showcase
+//Student Project Showcase
 // Data model for the Software Requirements Specification, version 1.0.
 //
 // Rules that Prisma cannot express (CHECK constraints, the limit of five tags
 // for each project) are in student-project-showcase.constraints.sql.
 // Add that file as a custom migration straight after the first migration.
 //
-// The trending list is not stored. It is worked out from likes and comments
-// of the last 7 days each time (rule BR-06).
-
+//The trending list is not stored. It is worked out from likes and comments
+//of the last 7 days each time (rule BR-06).
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
