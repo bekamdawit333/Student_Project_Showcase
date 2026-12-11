@@ -21,7 +21,7 @@ export async function addComment(req, res) {
 
   const comment = await commentsService.createComment(
     projectId,
-    req.user,
+    req.user.id,
     body,
   );
 
